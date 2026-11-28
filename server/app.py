@@ -229,7 +229,7 @@ def view(me):
         out["withdrawals"] = S.get("withdrawals", [])
         T = S.get("tg") or {}
         out["tg"] = {"on": T.get("on", 0), "chat": T.get("chat", ""), "chatName": T.get("chatName", ""),
-                     "hasToken": bool(T.get("token")), "tokenTail": (T.get("token") or "")[-6:]}
+                     "hasToken": bool(T.get("token")), "bot": T.get("bot", ""), "tokenTail": (T.get("token") or "")[-6:]}
     else:
         out["members"] = [pub_member(me)]
         out["bookings"] = [b for b in S["bookings"] if b["memberId"] == me["id"]]
@@ -935,8 +935,13 @@ def a_tg_save(me, d, ctx):
     tok = (d.get("token") or "").strip()
     if tok:
         if not re.fullmatch(r"\d{6,12}:[A-Za-z0-9_\-]{30,50}", tok): raise Err("봇 토큰 형식이 올바르지 않습니다. BotFather가 준 토큰 전체를 붙여 넣어 주세요.")
+        try:
+            me_ = _tg_call(tok, "getMe")
+        except Exception:
+            raise Err("이 토큰으로 봇에 연결하지 못했습니다. BotFather가 준 토큰을 다시 확인해 주세요.")
+        if not me_.get("ok"): raise Err("봇 토큰이 맞지 않습니다. 다시 확인해 주세요.")
         if tok != T.get("token"): T["chat"], T["chatName"] = "", ""
-        T["token"] = tok
+        T["token"], T["bot"] = tok, me_["result"].get("username", "")
     chat = (d.get("chat") or "").strip()
     if d.get("chat") is not None:
         if chat and not re.fullmatch(r"-?\d{3,20}", chat): raise Err("채팅방 번호는 숫자로 입력해 주세요.")
@@ -963,7 +968,10 @@ def a_tg_find(me, d, ctx):
         if c:
             found = c
             break
-    if not found: raise Err("봇이 받은 메시지가 없습니다. 알림 받을 채팅방(또는 봇과의 1:1 대화)에서 아무 메시지나 보낸 뒤 다시 눌러 주세요.")
+    if not found:
+        b = T.get("bot") or ""
+        raise Err("봇이 아직 메시지를 받지 못했습니다. 위의 [봇 대화창 열기]를 눌러 텔레그램에서 [시작(START)]을 누른 뒤 다시 눌러 주세요."
+                  + (" 단톡방에서 받으려면 그 방에 /start@%s 를 보내 주세요." % b if b else " 단톡방에서 받으려면 그 방에 /start 를 보내 주세요."))
     T["chat"] = str(found["id"])
     T["chatName"] = found.get("title") or " ".join(x for x in (found.get("first_name"), found.get("last_name")) if x) or found.get("username") or ""
     T["on"] = 1
