@@ -181,6 +181,7 @@ td.r,th.r{text-align:right}
 .tile b{display:block;font-family:var(--f-mono);font-size:24px;font-weight:600;margin-top:4px}
 .split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
 .row-sel{background:var(--blue-soft)}
+.big2{font-size:16px;min-height:50px;padding:0 20px}.tgbox{border:2px solid var(--blue)}
 .autouse{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:12px 14px;border-radius:12px;background:var(--blue-soft);cursor:pointer}.autouse input{width:20px;height:20px}.autouse b{font-size:15.5px}.autouse .note{flex-basis:100%;margin:0}
 .wdbtn{font-size:16px;min-height:48px}
 .mrow{cursor:pointer}.mrow:hover{background:var(--blue-soft)}.row-sel td:first-child{box-shadow:inset 4px 0 0 var(--blue)}
@@ -931,8 +932,8 @@ function admin(){
   var m=me();
   if(!m||m.role!=="admin")return '<div class="wrap" style="padding:70px 20px"><div class="panel" style="max-width:480px;margin:0 auto;text-align:center"><h2 style="font-size:24px;margin-bottom:8px">관리자 전용 화면</h2><p class="note" style="margin:0 0 18px">관리자 계정으로 로그인해야 들어갈 수 있습니다.</p><button class="btn pri" data-act="open" data-m="login">관리자 로그인</button></div></div>';
   var pend=S.reviews.filter(function(r){return r.status==="pending"}).length,nw=newMembers().length;
-  var tabs=[["dash","대시보드"],["members","회원·포인트"+(nw?' <i class="nbadge">N '+nw+'</i>':'')],["reviews","후기관리"+(pend?' <i class="nbadge">'+pend+'</i>':'')],["products","상품"],["cats","카테고리"],["banners","메인 배너"],["withdraws","출금신청"+(wdPend()?' <i class="nbadge">'+wdPend()+'</i>':'')],["bookings","예약"+(S.bookings.filter(function(b){return b.status==="pending"}).length?' <i class="nbadge">'+S.bookings.filter(function(b){return b.status==="pending"}).length+'</i>':'')],["homeset","홈 화면"],["content","빠른메뉴·호텔·나라"],["rules","포인트 규칙"],["site","사이트 정보"],["audit","관리 기록"]];
-  var body=({dash:admDash,members:admMembers,reviews:admReviews,products:admProducts,cats:admCats,banners:admBanners,bookings:admBookings,withdraws:admWithdraws,homeset:admHome,content:admContent,rules:admRules,site:admSite,audit:admAudit}[U.tab]||admDash)();
+  var tabs=[["dash","대시보드"],["members","회원·포인트"+(nw?' <i class="nbadge">N '+nw+'</i>':'')],["reviews","후기관리"+(pend?' <i class="nbadge">'+pend+'</i>':'')],["products","상품"],["cats","카테고리"],["banners","메인 배너"],["withdraws","출금신청"+(wdPend()?' <i class="nbadge">'+wdPend()+'</i>':'')],["bookings","예약"+(S.bookings.filter(function(b){return b.status==="pending"}).length?' <i class="nbadge">'+S.bookings.filter(function(b){return b.status==="pending"}).length+'</i>':'')],["homeset","홈 화면"],["content","빠른메뉴·호텔·나라"],["rules","포인트 규칙"],["site","사이트 정보"],["tg","텔레그램 알림"+(S.tg&&S.tg.on?"":" <i class=\"nbadge\">!</i>")],["audit","관리 기록"]];
+  var body=({dash:admDash,members:admMembers,reviews:admReviews,products:admProducts,cats:admCats,banners:admBanners,bookings:admBookings,withdraws:admWithdraws,homeset:admHome,content:admContent,rules:admRules,site:admSite,tg:admTg,audit:admAudit}[U.tab]||admDash)();
   return '<div class="wrap adm"><div class="sh" style="margin-bottom:0"><div><span class="eyebrow">ADMIN CONSOLE</span><h2 style="margin-top:8px">관리자 페이지</h2></div><div class="acts"><button class="btn sm" data-act="sound">'+(SOUND?'🔔 가입 알림음 켜짐':'🔕 알림음 켜기')+'</button><button class="btn sm" data-act="open" data-m="pw">비밀번호 변경</button></div></div>'+
    '<div class="tabs" role="tablist">'+tabs.map(function(t){return '<button role="tab" data-act="tab" data-t="'+t[0]+'" aria-selected="'+(U.tab===t[0])+'">'+t[1]+'</button>'}).join("")+'</div>'+body+'</div>';
 }
@@ -1053,6 +1054,17 @@ function admSite(){
   return '<div class="panel" style="max-width:760px"><h3>사이트 정보</h3><p class="note" style="margin:-6px 0 14px">사이트 맨 아래 사업자 정보와 상담 버튼에 쓰입니다.</p><form data-form="site" class="fgrid">'+
    f("company","상호")+f("ceo","대표자")+f("bizNo","사업자등록번호","000-00-00000")+f("tourNo","관광사업등록번호","제0000-000000호")+f("address","주소","",true)+f("phone","대표 전화","02-000-0000")+f("email","이메일","help@example.com")+f("hours","상담 시간","평일 09:00 - 18:00")+f("kakao","카카오톡 상담 주소","https://pf.kakao.com/...")+
    '<div class="full"><p class="err" id="st-err"></p><button class="btn pri" type="submit">저장</button></div></form></div>';
+}
+function admTg(){
+  var T=S.tg||{},ok=T.on&&T.hasToken&&T.chat;
+  return '<div class="stack" style="max-width:760px"><div class="panel tgbox"><div class="bar"><h3 style="margin:0">텔레그램 알림</h3><span class="sp"></span><span class="pill '+(ok?'ok':'warn')+'" style="position:static;font-size:14px">'+(ok?'켜짐 · '+esc(T.chatName||T.chat):'꺼짐')+'</span></div>'+
+   '<p class="note" style="margin:8px 0 14px">켜 두면 <b>회원가입 · 예약 신청 · 회원 예약 취소 · 후기 등록 · 포인트 출금 신청</b>이 생길 때마다 텔레그램으로 바로 알려 드립니다.</p>'+
+   '<form data-form="tg" class="fgrid">'+
+   '<label class="field full" for="tg-token"><span>① 봇 토큰 '+(T.hasToken?'<b style="color:var(--ok)">(저장됨 · …'+esc(T.tokenTail)+')</b>':'')+'</span><input class="inp" id="tg-token" name="token" autocomplete="off" placeholder="'+(T.hasToken?'바꿀 때만 새 토큰을 붙여 넣으세요':'예: 1234567890:ABCdef...')+'"></label>'+
+   '<div class="full"><span class="note" style="display:block;margin-bottom:6px">② 알림 받을 채팅방(단톡방이면 봇을 초대)에서 아무 메시지나 보낸 뒤 아래 버튼을 누르세요.</span><div class="acts"><button class="btn pri big2" type="button" data-act="tg-find">채팅방 자동 연결</button><button class="btn big2" type="button" data-act="tg-test">테스트 알림 보내기</button></div></div>'+
+   '<label class="field" for="tg-chat"><span>채팅방 번호 (자동 연결하면 저절로 채워짐)</span><input class="inp num" id="tg-chat" name="chat" value="'+esc(T.chat||"")+'"></label>'+
+   '<label class="field" for="tg-on" style="flex-direction:row;align-items:center;gap:8px;padding-top:24px"><input type="checkbox" id="tg-on" name="on" style="width:22px;height:22px"'+(T.on?' checked':'')+'> <b style="font-size:16px">알림 켜기</b></label>'+
+   '<div class="full"><p class="err" id="tg-err"></p><button class="btn pri" type="submit">저장</button></div></form></div></div>';
 }
 function wdPend(){return (S.withdrawals||[]).filter(function(w){return w.status==="pending"}).length}
 var WDST={pending:["처리 대기","warn"],done:["입금 완료","ok"],rejected:["반려","mute"],canceled:["회원 취소","mute"]};
@@ -1309,6 +1321,7 @@ var forms={
     if(!v.name)return err("cc-err","나라 이름을 입력해 주세요.");if(i==="")L.push(v);else L[+i]=v;csave("country",L,"cc-err",closeModal)},
   tiers:function(f){var L=[].slice.call(f.querySelectorAll("[data-tier]")).map(function(r){return {name:r.querySelector('[name="tn"]').value.trim(),min:r.querySelector('[name="tm"]').value.replace(/[^0-9]/g,""),rate:r.querySelector('[name="tr"]').value.replace(/[^0-9]/g,"")}}).filter(function(t){return t.name});
     api("tiers-save",{tiers:L}).then(function(r){done(r,"ti-err",render)})},
+  tg:function(f){api("tg-save",{token:f.elements.token.value,chat:f.elements.chat.value,on:f.elements.on.checked}).then(function(r){done(r,"tg-err",render)})},
   site:function(f){
     var d={};["company","ceo","bizNo","tourNo","address","phone","email","hours","kakao"].forEach(function(k){d[k]=f[k].value});
     api("settings",d).then(function(r){done(r,"st-err",render)});
@@ -1363,6 +1376,10 @@ var acts={
   "do-review-del":function(d){api("review-delete",{id:d.id}).then(function(r){done(r,"c-err",function(){closeModal();render()})})},
   more:function(){U.more=(U.more||12)+12;render()},
   pd:function(d){openModal("pd",d.id)},
+  "tg-find":function(){var f=document.querySelector('[data-form="tg"]'),tk=f&&f.elements.token.value.trim();
+    var go=function(){api("tg-find",{}).then(function(r){done(r,"tg-err",render)})};
+    if(tk)api("tg-save",{token:tk,chat:"",on:false}).then(function(r){if(!r.ok)return done(r,"tg-err");go()});else go()},
+  "tg-test":function(){api("tg-test",{}).then(function(r){done(r,"tg-err")})},
   plink:function(d){var url=location.origin+"/?p="+encodeURIComponent(d.id),ok=function(){toast("상품 링크를 복사했습니다: "+url)};
     if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(url).then(ok,function(){window.prompt("아래 링크를 복사하세요",url)});else window.prompt("아래 링크를 복사하세요",url)},
   "wd-cancel":function(d){api("withdraw-cancel",{id:d.id}).then(function(r){done(r,null,render)})},

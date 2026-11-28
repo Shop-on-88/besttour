@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """베스트여행사 API 서버 (표준 라이브러리만 사용)."""
-import hashlib, hmac, json, os, re, secrets, sqlite3, threading, time
+import hashlib, hmac, json, os, re, secrets, sqlite3, threading, time, urllib.request, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie
 
@@ -58,6 +58,7 @@ def defaults(st):
         st["fullpay1"] = True
     RULE.update(st["rule"])
     st.setdefault("withdrawals", [])
+    st.setdefault("tg", {"token": "", "chat": "", "on": 0})
     # 카테고리 이름 통일: 배너가 없어진 카테고리를 가리키면 지금 카테고리로 바꿈
     if not st.get("catfix1") and st.get("categories"):
         names = [c["name"] for c in st["categories"]]
@@ -226,6 +227,9 @@ def view(me):
         out["audit"] = S["audit"][:500]
         out["reviews"] = S["reviews"]
         out["withdrawals"] = S.get("withdrawals", [])
+        T = S.get("tg") or {}
+        out["tg"] = {"on": T.get("on", 0), "chat": T.get("chat", ""), "chatName": T.get("chatName", ""),
+                     "hasToken": bool(T.get("token")), "tokenTail": (T.get("token") or "")[-6:]}
     else:
         out["members"] = [pub_member(me)]
         out["bookings"] = [b for b in S["bookings"] if b["memberId"] == me["id"]]
@@ -274,6 +278,7 @@ def a_signup(me, d, ctx):
     S["members"].append(m)
     add_ledger(m["id"], "signup", RULE["signup"], "가입 축하 포인트")
     ctx["login"] = m["id"]
+    notify(ctx, "🆕 신규 회원가입\n이름: %s\n연락처: %s\n이메일: %s\n관리자: %s" % (name, phone, email, ADMIN_URL))
     return m, "가입 완료. %sP가 지급되었습니다" % won(RULE["signup"])
 
 
@@ -353,6 +358,9 @@ def a_booking(me, d, ctx):
     b["seatsTaken"] = False
     S["bookings"].append(b)
     if use > 0: add_ledger(me["id"], "use", -use, "예약 시 사용", bookingId=b["id"])
+    notify(ctx, "📩 새 예약 신청 (확정 대기)\n회원: %s\n상품: %s\n출발일: %s\n인원: %d명%s\n총액: %s%s\n포인트 사용: %sP\n결제 금액: %s원\n관리자에서 확정해 주세요: %s" % (
+        _who(me), p["name"], time.strftime("%Y-%m-%d", time.gmtime(depart / 1000 + 9 * 3600)) if depart else "-", n,
+        ("\n옵션: " + ", ".join(b["opts"])) if b["opts"] else "", won(total), "P" if p.get("pointOnly") else "원", won(use), won(pay), ADMIN_URL))
     if p.get("pointOnly"):
         return b, "신청이 접수되었습니다. %sP가 사용되었고, 담당자 확인 후 확정됩니다" % won(use)
     if earn <= 0: return b, "예약 신청이 접수되었습니다. 담당자 확인 후 확정됩니다"
@@ -394,6 +402,8 @@ def a_booking_cancel(me, d, ctx):
     if p and b.get("seatsTaken", True):
         p["seats"] += b["people"]
     b["seatsTaken"] = False
+    if me["role"] != "admin":
+        notify(ctx, "❌ 회원이 예약을 취소했습니다\n회원: %s\n상품: %s · %d명\n사용 포인트 %sP는 회원에게 돌려주었습니다." % (_who(me), p["name"] if p else "삭제된 상품", b["people"], won(b["used"])))
     if me["role"] == "admin":
         x = member(b["memberId"])
         audit("%s 회원 예약 취소 처리, 사용 %sP 복원, 적립 %sP 회수" % (x["name"] if x else "-", won(b["used"]), won(b["earned"])))
@@ -425,6 +435,7 @@ def a_review(me, d, ctx):
     r = {"id": uid("r"), "memberId": me["id"], "productId": pid, "rating": rating, "text": text,
          "status": "pending", "at": t, "points": 0}
     S["reviews"].append(r)
+    notify(ctx, "✍️ 새 후기 (승인 대기)\n회원: %s\n상품: %s\n별점: %s\n내용: %s\n관리자 후기관리에서 승인해 주세요: %s" % (_who(me), product(pid)["name"], "★" * rating, text[:300], ADMIN_URL))
     return r, "후기를 보냈습니다. 관리자 승인 후 게시되고 포인트가 지급됩니다"
 
 
@@ -886,6 +897,93 @@ def a_content_save(me, d, ctx):
     return None, "저장했습니다"
 
 
+def _tg_call(token, method, data=None, timeout=10):
+    url = "https://api.telegram.org/bot%s/%s" % (token, method)
+    body = urllib.parse.urlencode(data or {}).encode()
+    with urllib.request.urlopen(urllib.request.Request(url, data=body), timeout=timeout) as r:
+        return json.loads(r.read().decode())
+
+
+def tg_send_now(text):
+    T = S.get("tg") or {}
+    if not (T.get("on") and T.get("token") and T.get("chat")): return
+    token, chat = T["token"], T["chat"]
+    def go():
+        for _ in range(3):
+            try:
+                _tg_call(token, "sendMessage", {"chat_id": chat, "text": text, "disable_web_page_preview": "true"})
+                return
+            except Exception:
+                time.sleep(3)
+    threading.Thread(target=go, daemon=True).start()
+
+
+def notify(ctx, text):
+    ctx.setdefault("tg", []).append(text)
+
+
+def _who(m):
+    return "%s (%s)" % (m.get("name", "-"), m.get("phone") or m.get("email") or "-") if m else "탈퇴 회원"
+
+
+ADMIN_URL = "https://bestviptour.com/admin"
+
+
+def a_tg_save(me, d, ctx):
+    need_admin(me)
+    T = S.setdefault("tg", {"token": "", "chat": "", "on": 0})
+    tok = (d.get("token") or "").strip()
+    if tok:
+        if not re.fullmatch(r"\d{6,12}:[A-Za-z0-9_\-]{30,50}", tok): raise Err("봇 토큰 형식이 올바르지 않습니다. BotFather가 준 토큰 전체를 붙여 넣어 주세요.")
+        if tok != T.get("token"): T["chat"], T["chatName"] = "", ""
+        T["token"] = tok
+    chat = (d.get("chat") or "").strip()
+    if d.get("chat") is not None:
+        if chat and not re.fullmatch(r"-?\d{3,20}", chat): raise Err("채팅방 번호는 숫자로 입력해 주세요.")
+        if chat != T.get("chat"): T["chatName"] = ""
+        T["chat"] = chat
+    T["on"] = 1 if d.get("on") else 0
+    if T["on"] and not (T.get("token") and T.get("chat")): raise Err("봇 토큰과 채팅방을 먼저 연결해 주세요.")
+    audit("텔레그램 알림 설정 저장 (%s)" % ("켜짐" if T["on"] else "꺼짐"))
+    return None, "텔레그램 알림 설정을 저장했습니다"
+
+
+def a_tg_find(me, d, ctx):
+    need_admin(me)
+    T = S.setdefault("tg", {"token": "", "chat": "", "on": 0})
+    if not T.get("token"): raise Err("봇 토큰을 먼저 저장해 주세요.")
+    try:
+        r = _tg_call(T["token"], "getUpdates", {"timeout": 0, "allowed_updates": json.dumps(["message", "my_chat_member", "channel_post"])})
+    except Exception:
+        raise Err("텔레그램에 연결하지 못했습니다. 봇 토큰이 맞는지 확인해 주세요.")
+    if not r.get("ok"): raise Err("봇 토큰이 맞지 않습니다. 다시 확인해 주세요.")
+    found = None
+    for u in reversed(r.get("result") or []):
+        c = ((u.get("message") or u.get("channel_post") or {}).get("chat")) or ((u.get("my_chat_member") or {}).get("chat"))
+        if c:
+            found = c
+            break
+    if not found: raise Err("봇이 받은 메시지가 없습니다. 알림 받을 채팅방(또는 봇과의 1:1 대화)에서 아무 메시지나 보낸 뒤 다시 눌러 주세요.")
+    T["chat"] = str(found["id"])
+    T["chatName"] = found.get("title") or " ".join(x for x in (found.get("first_name"), found.get("last_name")) if x) or found.get("username") or ""
+    T["on"] = 1
+    audit("텔레그램 알림 채팅방 연결: %s" % T["chatName"])
+    notify(ctx, "✅ 베스트여행사 알림이 이 채팅방에 연결되었습니다.\n회원가입·예약·후기·출금 신청이 생기면 여기로 알려 드립니다.")
+    return None, "채팅방을 찾아 연결했습니다: %s" % (T["chatName"] or T["chat"])
+
+
+def a_tg_test(me, d, ctx):
+    need_admin(me)
+    T = S.get("tg") or {}
+    if not (T.get("token") and T.get("chat")): raise Err("봇 토큰과 채팅방을 먼저 연결해 주세요.")
+    try:
+        r = _tg_call(T["token"], "sendMessage", {"chat_id": T["chat"], "text": "🔔 베스트여행사 테스트 알림입니다.\n이 메시지가 보이면 알림 설정이 정상입니다."})
+    except Exception:
+        raise Err("보내지 못했습니다. 봇이 채팅방에 들어가 있는지, 토큰이 맞는지 확인해 주세요.")
+    if not r.get("ok"): raise Err("보내지 못했습니다: %s" % r.get("description", ""))
+    return None, "테스트 알림을 보냈습니다. 텔레그램을 확인해 주세요"
+
+
 def _wd(d):
     w = next((x for x in S.setdefault("withdrawals", []) if x["id"] == d.get("id")), None)
     if not w: raise Err("출금 신청을 찾을 수 없습니다.")
@@ -915,6 +1013,7 @@ def a_withdraw(me, d, ctx):
     S["withdrawals"].append(w)
     add_ledger(me["id"], "withdraw", -amt, "출금 신청 (%s)" % bank, withdrawId=w["id"])
     audit("%s 회원 포인트 출금 신청 %sP (%s %s)" % (me["name"], won(amt), bank, holder))
+    notify(ctx, "💸 포인트 출금 신청\n회원: %s\n금액: %sP\n입금 계좌: %s %s (예금주 %s)\n입금 후 관리자 출금신청 탭에서 [입금 완료]를 눌러 주세요: %s" % (_who(me), won(amt), bank, acct, holder, ADMIN_URL))
     return w, "출금 신청이 접수되었습니다. 담당자 확인 후 입금됩니다"
 
 
@@ -925,6 +1024,8 @@ def a_withdraw_cancel(me, d, ctx):
     if w["status"] != "pending": raise Err("처리 대기 중인 신청만 취소할 수 있습니다.")
     w["status"], w["doneAt"] = "canceled", now_ms()
     add_ledger(w["memberId"], "withdraw_back", w["amount"], "출금 신청 취소", withdrawId=w["id"])
+    if me["role"] != "admin":
+        notify(ctx, "↩️ 회원이 출금 신청을 취소했습니다\n회원: %s\n금액: %sP" % (_who(me), won(w["amount"])))
     return None, "출금 신청을 취소했습니다. 포인트가 돌아왔습니다"
 
 
@@ -950,6 +1051,7 @@ def a_withdraw_reject(me, d, ctx):
 
 
 ACTIONS = {
+    "tg-save": a_tg_save, "tg-find": a_tg_find, "tg-test": a_tg_test,
     "withdraw": a_withdraw, "withdraw-cancel": a_withdraw_cancel, "withdraw-done": a_withdraw_done, "withdraw-reject": a_withdraw_reject,
     "content-save": a_content_save, "tiers-save": a_tiers_save,
     "home-save": a_home_save, "rules-save": a_rules_save, "member-edit": a_member_edit, "member-pw": a_member_pw,
@@ -1081,6 +1183,8 @@ class H(BaseHTTPRequestHandler):
             if name == "signup":
                 FAILS.setdefault(ip, []).append(time.time() - 480)  # 가입은 IP당 짧은 시간에 많이 못 하게
             save(S)
+            for t in ctx.get("tg") or []:
+                tg_send_now(t)
             cookie = None
             if ctx.get("login"):
                 new = secrets.token_urlsafe(32)
