@@ -229,7 +229,7 @@ def view(me):
         out["withdrawals"] = S.get("withdrawals", [])
         T = S.get("tg") or {}
         out["tg"] = {"on": T.get("on", 0), "chat": T.get("chat", ""), "chatName": T.get("chatName", ""),
-                     "hasToken": bool(T.get("token")), "daily": T.get("daily", 1), "bot": T.get("bot", ""), "tokenTail": (T.get("token") or "")[-6:]}
+                     "hasToken": bool(T.get("token")), "daily": T.get("daily", 1), "extra": T.get("extra", []), "bot": T.get("bot", ""), "tokenTail": (T.get("token") or "")[-6:]}
     else:
         out["members"] = [pub_member(me)]
         out["bookings"] = [b for b in S["bookings"] if b["memberId"] == me["id"]]
@@ -904,18 +904,20 @@ def _tg_call(token, method, data=None, timeout=10):
         return json.loads(r.read().decode())
 
 
-def tg_send_now(text):
+def tg_send_now(text, extra=False):
     T = S.get("tg") or {}
     if not (T.get("on") and T.get("token") and T.get("chat")): return
-    token, chat = T["token"], T["chat"]
-    def go():
+    token = T["token"]
+    chats = [T["chat"]] + ([x["id"] for x in T.get("extra", []) if x["id"] != T["chat"]] if extra else [])
+    def go(chat):
         for _ in range(3):
             try:
                 _tg_call(token, "sendMessage", {"chat_id": chat, "text": text, "disable_web_page_preview": "true"})
                 return
             except Exception:
                 time.sleep(3)
-    threading.Thread(target=go, daemon=True).start()
+    for c in chats:
+        threading.Thread(target=go, args=(c,), daemon=True).start()
 
 
 def notify(ctx, text):
@@ -1055,7 +1057,7 @@ def report_loop():
                 text = build_report((day0 - 86400) * 1000)
                 T["lastReport"] = today
                 save(S)
-            tg_send_now(text)
+            tg_send_now(text, extra=True)
         except Exception as e:
             print("report error", e, flush=True)
 
@@ -1066,12 +1068,70 @@ def a_tg_report(me, d, ctx):
     if not (T.get("token") and T.get("chat")): raise Err("봇 토큰과 채팅방을 먼저 연결해 주세요.")
     now = time.time() + KST
     day0 = (int(now) // 86400) * 86400 - KST
+    text = build_report(day0 * 1000).replace("일일보고 (", "일일보고 · 오늘 지금까지 (", 1)
+    targets = [(T["chat"], T.get("chatName") or "기본 채팅방")] + [(x["id"], x.get("name") or x["id"]) for x in T.get("extra", []) if x["id"] != T["chat"]]
+    okn, bad = 0, []
+    for cid, nm in targets:
+        try:
+            r = _tg_call(T["token"], "sendMessage", {"chat_id": cid, "text": text})
+            if r.get("ok"): okn += 1
+            else: bad.append(nm)
+        except Exception:
+            bad.append(nm)
+    if not okn: raise Err("보내지 못했습니다. 봇 토큰과 채팅방을 확인해 주세요.")
+    return None, "오늘 현황을 %d곳에 보냈습니다%s" % (okn, (" (실패: %s)" % ", ".join(bad)) if bad else "")
+
+
+def a_tg_extra_add(me, d, ctx):
+    need_admin(me)
+    T = S.setdefault("tg", {"token": "", "chat": "", "on": 0})
+    if not T.get("token"): raise Err("봇 토큰을 먼저 저장해 주세요.")
+    q = (d.get("who") or "").strip().lstrip("@")
+    if not q: raise Err("추가할 텔레그램 아이디(@아이디) 또는 숫자 번호를 입력해 주세요.")
+    bot = T.get("bot") or "봇"
+    hint = "@%s 계정에서 @%s 대화창을 열고 [시작(START)]을 누른 뒤 다시 추가해 주세요." % (q, bot)
+    found = None
+    if re.fullmatch(r"-?\d{3,20}", q):
+        try:
+            r = _tg_call(T["token"], "getChat", {"chat_id": q})
+        except Exception:
+            raise Err("이 번호로 연결하지 못했습니다. " + hint)
+        if not r.get("ok"): raise Err("이 번호로 연결하지 못했습니다. " + hint)
+        c = r["result"]
+        found = {"id": str(c["id"]), "name": ("@" + c["username"]) if c.get("username") else (c.get("title") or c.get("first_name") or q)}
+    else:
+        if not re.fullmatch(r"[A-Za-z0-9_]{4,32}", q): raise Err("텔레그램 아이디 형식이 올바르지 않습니다.")
+        try:
+            r = _tg_call(T["token"], "getUpdates", {"timeout": 0})
+        except Exception:
+            raise Err("텔레그램에 연결하지 못했습니다. 잠시 후 다시 해 주세요.")
+        for u in reversed(r.get("result") or []):
+            m = u.get("message") or {}
+            f = m.get("from") or {}
+            if (f.get("username") or "").lower() == q.lower():
+                found = {"id": str(f["id"]), "name": "@" + f["username"]}
+                break
+        if not found: raise Err("아직 @%s 계정이 봇에게 메시지를 보내지 않았습니다. %s" % (q, hint))
+    ex = T.setdefault("extra", [])
+    if found["id"] == T.get("chat") or any(x["id"] == found["id"] for x in ex): raise Err("이미 등록된 계정입니다.")
+    ex.append(found)
+    audit("일일보고 받는 계정 추가: %s" % found["name"])
     try:
-        r = _tg_call(T["token"], "sendMessage", {"chat_id": T["chat"], "text": build_report(day0 * 1000).replace("일일보고 (", "일일보고 · 오늘 지금까지 (", 1)})
+        _tg_call(T["token"], "sendMessage", {"chat_id": found["id"], "text": "✅ 베스트여행사 일일보고 받는 계정으로 등록되었습니다.\n매일 아침 9시에 일일보고를 보내 드립니다."})
     except Exception:
-        raise Err("보내지 못했습니다. 봇 토큰과 채팅방을 확인해 주세요.")
-    if not r.get("ok"): raise Err("보내지 못했습니다: %s" % r.get("description", ""))
-    return None, "오늘 현황을 텔레그램으로 보냈습니다"
+        pass
+    return None, "%s 계정을 일일보고 받는 계정으로 추가했습니다" % found["name"]
+
+
+def a_tg_extra_del(me, d, ctx):
+    need_admin(me)
+    T = S.setdefault("tg", {})
+    ex = T.get("extra", [])
+    x = next((x for x in ex if x["id"] == str(d.get("id"))), None)
+    if not x: raise Err("등록된 계정을 찾을 수 없습니다.")
+    ex.remove(x)
+    audit("일일보고 받는 계정 삭제: %s" % x.get("name"))
+    return None, "%s 계정을 일일보고에서 뺐습니다" % x.get("name")
 
 
 def _wd(d):
@@ -1141,7 +1201,7 @@ def a_withdraw_reject(me, d, ctx):
 
 
 ACTIONS = {
-    "tg-report": a_tg_report, "tg-save": a_tg_save, "tg-find": a_tg_find, "tg-test": a_tg_test,
+    "tg-report": a_tg_report, "tg-extra-add": a_tg_extra_add, "tg-extra-del": a_tg_extra_del, "tg-save": a_tg_save, "tg-find": a_tg_find, "tg-test": a_tg_test,
     "withdraw": a_withdraw, "withdraw-cancel": a_withdraw_cancel, "withdraw-done": a_withdraw_done, "withdraw-reject": a_withdraw_reject,
     "content-save": a_content_save, "tiers-save": a_tiers_save,
     "home-save": a_home_save, "rules-save": a_rules_save, "member-edit": a_member_edit, "member-pw": a_member_pw,

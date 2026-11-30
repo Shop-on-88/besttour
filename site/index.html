@@ -1066,6 +1066,9 @@ function admTg(){
    '<label class="field" for="tg-on" style="flex-direction:row;align-items:center;gap:8px;padding-top:24px"><input type="checkbox" id="tg-on" name="on" style="width:22px;height:22px"'+(T.on?' checked':'')+'> <b style="font-size:16px">알림 켜기</b></label>'+
    '<label class="field full" for="tg-daily" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="tg-daily" name="daily" style="width:22px;height:22px"'+(T.daily!==0?' checked':'')+'> <b style="font-size:16px">매일 아침 9시 일일보고 받기</b> <span class="note">(전날 회원가입·예약·후기·출금·포인트 요약과 처리할 일)</span></label>'+
    '<div class="full"><button class="btn big2" type="button" data-act="tg-report">오늘 현황 지금 받아보기</button></div>'+
+   '<div class="full" style="border-top:1px solid var(--line);padding-top:14px"><b style="font-size:16px">일일보고 함께 받는 계정</b><p class="note" style="margin:4px 0 10px">추가할 사람이 먼저 '+(T.bot?'<a href="https://t.me/'+esc(T.bot)+'" target="_blank" rel="noopener">@'+esc(T.bot)+'</a>':'봇')+' 대화창에서 <b>시작(START)</b>을 누른 뒤, 아래에 @아이디를 넣고 추가하세요.</p>'+
+   ((T.extra||[]).length?'<div class="stack" style="gap:6px;margin-bottom:10px">'+T.extra.map(function(x){return '<div class="bar" style="padding:10px 12px;border:1px solid var(--line);border-radius:10px"><b>'+esc(x.name||x.id)+'</b><span class="sp"></span><button class="btn sm" type="button" data-act="tg-extra-del" data-id="'+esc(x.id)+'">빼기</button></div>'}).join("")+'</div>':'')+
+   '<div class="acts" style="flex-wrap:nowrap"><input class="inp" id="tg-who" placeholder="@아이디 또는 숫자 번호" style="flex:1;min-width:0"><button class="btn pri big2" type="button" data-act="tg-extra-add">추가</button></div></div>'+
    '<div class="full"><p class="err" id="tg-err"></p><button class="btn pri" type="submit">저장</button></div></form></div></div>';
 }
 function wdPend(){return (S.withdrawals||[]).filter(function(w){return w.status==="pending"}).length}
@@ -1381,6 +1384,8 @@ var acts={
   "tg-find":function(){var f=document.querySelector('[data-form="tg"]'),tk=f&&f.elements.token.value.trim();
     var go=function(){api("tg-find",{}).then(function(r){done(r,"tg-err",render)})};
     if(tk)api("tg-save",{token:tk,chat:"",on:false}).then(function(r){if(!r.ok)return done(r,"tg-err");go()});else go()},
+  "tg-extra-add":function(){var v=(document.getElementById("tg-who")||{}).value||"";api("tg-extra-add",{who:v}).then(function(r){done(r,"tg-err",render)})},
+  "tg-extra-del":function(d){api("tg-extra-del",{id:d.id}).then(function(r){done(r,"tg-err",render)})},
   "tg-report":function(){api("tg-report",{}).then(function(r){done(r,"tg-err")})},
   "tg-test":function(){api("tg-test",{}).then(function(r){done(r,"tg-err")})},
   plink:function(d){var url=location.origin+"/?p="+encodeURIComponent(d.id),ok=function(){toast("상품 링크를 복사했습니다: "+url)};
