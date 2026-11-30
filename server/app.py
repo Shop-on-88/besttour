@@ -229,7 +229,7 @@ def view(me):
         out["withdrawals"] = S.get("withdrawals", [])
         T = S.get("tg") or {}
         out["tg"] = {"on": T.get("on", 0), "chat": T.get("chat", ""), "chatName": T.get("chatName", ""),
-                     "hasToken": bool(T.get("token")), "bot": T.get("bot", ""), "tokenTail": (T.get("token") or "")[-6:]}
+                     "hasToken": bool(T.get("token")), "daily": T.get("daily", 1), "bot": T.get("bot", ""), "tokenTail": (T.get("token") or "")[-6:]}
     else:
         out["members"] = [pub_member(me)]
         out["bookings"] = [b for b in S["bookings"] if b["memberId"] == me["id"]]
@@ -948,6 +948,7 @@ def a_tg_save(me, d, ctx):
         if chat != T.get("chat"): T["chatName"] = ""
         T["chat"] = chat
     T["on"] = 1 if d.get("on") else 0
+    if d.get("daily") is not None: T["daily"] = 1 if d.get("daily") else 0
     if T["on"] and not (T.get("token") and T.get("chat")): raise Err("봇 토큰과 채팅방을 먼저 연결해 주세요.")
     audit("텔레그램 알림 설정 저장 (%s)" % ("켜짐" if T["on"] else "꺼짐"))
     return None, "텔레그램 알림 설정을 저장했습니다"
@@ -990,6 +991,87 @@ def a_tg_test(me, d, ctx):
         raise Err("보내지 못했습니다. 봇이 채팅방에 들어가 있는지, 토큰이 맞는지 확인해 주세요.")
     if not r.get("ok"): raise Err("보내지 못했습니다: %s" % r.get("description", ""))
     return None, "테스트 알림을 보냈습니다. 텔레그램을 확인해 주세요"
+
+
+KST = 9 * 3600
+
+
+def build_report(day_start_ms):
+    """day_start_ms: KST 00:00 of the day being reported (ms)."""
+    a, b_ = day_start_ms, day_start_ms + 86400000
+    inn = lambda t: t and a <= t < b_
+    mem = [m for m in S["members"] if m.get("role") != "admin"]
+    new_m = [m for m in mem if inn(m.get("joined"))]
+    bk = S["bookings"]
+    req = [x for x in bk if inn(x.get("at"))]
+    conf = [x for x in bk if inn(x.get("confirmedAt"))]
+    canc = [x for x in bk if inn(x.get("cancelledAt"))]
+    pend = [x for x in bk if x.get("status") == "pending"]
+    rv_new = [r for r in S["reviews"] if inn(r.get("at"))]
+    rv_pend = [r for r in S["reviews"] if r.get("status") == "pending"]
+    wd = S.get("withdrawals", [])
+    wd_new = [w for w in wd if inn(w.get("at"))]
+    wd_pend = [w for w in wd if w.get("status") == "pending"]
+    lg = [l for l in S["ledger"] if inn(l.get("at"))]
+    earn = sum(l["amount"] for l in lg if l["amount"] > 0 and l["type"] in ("signup", "earn", "review", "adjust"))
+    used = -sum(l["amount"] for l in lg if l["type"] == "use")
+    sales = sum(x.get("pay", 0) for x in conf if not x.get("pointOnly"))
+    pname = lambda x: (product(x["productId"]) or {}).get("name", "삭제된 상품")
+    d = time.strftime("%Y-%m-%d", time.gmtime(a / 1000 + KST))
+    L = ["📊 베스트여행사 일일보고 (%s)" % d, ""]
+    L.append("👤 신규 회원 %d명 (전체 회원 %d명)" % (len(new_m), len(mem)))
+    for m in new_m[:10]: L.append("  · %s %s" % (m["name"], m.get("phone", "")))
+    L.append("")
+    L.append("📩 예약 신청 %d건 · 확정 %d건 · 취소 %d건" % (len(req), len(conf), len(canc)))
+    for x in conf[:10]: L.append("  · 확정: %s / %s %d명 / 결제 %s원" % (_who(member(x["memberId"])), pname(x), x["people"], won(x.get("pay", 0))))
+    L.append("💰 확정 예약 결제 금액 합계 %s원" % won(sales))
+    L.append("")
+    L.append("✍️ 새 후기 %d건" % len(rv_new))
+    L.append("💸 출금 신청 %d건" % len(wd_new))
+    L.append("🪙 포인트 지급 %sP · 사용 %sP" % (won(earn), won(used)))
+    L += ["", "⏳ 처리할 일"]
+    todo = []
+    if pend: todo.append("  · 확정 대기 예약 %d건" % len(pend))
+    if rv_pend: todo.append("  · 승인 대기 후기 %d건" % len(rv_pend))
+    if wd_pend: todo.append("  · 입금 대기 출금 %d건 (%sP)" % (len(wd_pend), won(sum(w["amount"] for w in wd_pend))))
+    L += todo or ["  · 없음"]
+    L += ["", "관리자: " + ADMIN_URL]
+    return "\n".join(L)
+
+
+def report_loop():
+    while True:
+        try:
+            time.sleep(60)
+            with LOCK:
+                T = S.get("tg") or {}
+                if not (T.get("on") and T.get("token") and T.get("chat") and T.get("daily", 1)):
+                    continue
+                now = time.time() + KST
+                today = time.strftime("%Y-%m-%d", time.gmtime(now))
+                if time.gmtime(now).tm_hour < int(T.get("reportHour", 9)) or T.get("lastReport") == today:
+                    continue
+                day0 = (int(now) // 86400) * 86400 - KST  # today 00:00 KST in UTC seconds
+                text = build_report((day0 - 86400) * 1000)
+                T["lastReport"] = today
+                save(S)
+            tg_send_now(text)
+        except Exception as e:
+            print("report error", e, flush=True)
+
+
+def a_tg_report(me, d, ctx):
+    need_admin(me)
+    T = S.get("tg") or {}
+    if not (T.get("token") and T.get("chat")): raise Err("봇 토큰과 채팅방을 먼저 연결해 주세요.")
+    now = time.time() + KST
+    day0 = (int(now) // 86400) * 86400 - KST
+    try:
+        r = _tg_call(T["token"], "sendMessage", {"chat_id": T["chat"], "text": build_report(day0 * 1000).replace("일일보고 (", "일일보고 · 오늘 지금까지 (", 1)})
+    except Exception:
+        raise Err("보내지 못했습니다. 봇 토큰과 채팅방을 확인해 주세요.")
+    if not r.get("ok"): raise Err("보내지 못했습니다: %s" % r.get("description", ""))
+    return None, "오늘 현황을 텔레그램으로 보냈습니다"
 
 
 def _wd(d):
@@ -1059,7 +1141,7 @@ def a_withdraw_reject(me, d, ctx):
 
 
 ACTIONS = {
-    "tg-save": a_tg_save, "tg-find": a_tg_find, "tg-test": a_tg_test,
+    "tg-report": a_tg_report, "tg-save": a_tg_save, "tg-find": a_tg_find, "tg-test": a_tg_test,
     "withdraw": a_withdraw, "withdraw-cancel": a_withdraw_cancel, "withdraw-done": a_withdraw_done, "withdraw-reject": a_withdraw_reject,
     "content-save": a_content_save, "tiers-save": a_tiers_save,
     "home-save": a_home_save, "rules-save": a_rules_save, "member-edit": a_member_edit, "member-pw": a_member_pw,
@@ -1217,6 +1299,7 @@ class H(BaseHTTPRequestHandler):
 def main():
     global S
     S = load()
+    threading.Thread(target=report_loop, daemon=True).start()
     srv = ThreadingHTTPServer(("127.0.0.1", PORT), H)
     print("best api on 127.0.0.1:%d, data %s" % (PORT, DATA), flush=True)
     srv.serve_forever()
