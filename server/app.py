@@ -317,6 +317,11 @@ def tier_of(mid):
     return cur
 
 
+def units_of(p, n):
+    g = int(p.get("perUnit") or 1)
+    return -(-n // g) if g > 1 else n
+
+
 def p_earn(p, pay, people, mid=None):
     if p.get("pointOnly"): return 0
     t, v = p.get("earnType") or "default", int(p.get("earnValue") or 0)
@@ -335,7 +340,8 @@ def a_booking(me, d, ctx):
     opts_all = p.get("options") or []
     sel = sorted({to_int(i) for i in (d.get("opts") or []) if 0 <= to_int(i) < len(opts_all)})
     chosen = [opts_all[i] for i in sel]
-    total = (p["price"] + sum(o["price"] for o in chosen)) * n
+    units = units_of(p, n)
+    total = (p["price"] + sum(o["price"] for o in chosen)) * units
     bal = balance(me["id"])
     if p.get("pointOnly"): use = total
     if not depart: raise Err("출발 날짜를 먼저 선택해 주세요.")
@@ -351,8 +357,8 @@ def a_booking(me, d, ctx):
         cap = int(total * RULE["maxRatio"])
         if use > cap: raise Err("이 예약에서는 최대 %sP까지 쓸 수 있습니다." % won(cap))
     pay = total - use
-    earn = p_earn(p, pay, n, me["id"])
-    b = {"id": uid("b"), "memberId": me["id"], "productId": p["id"], "people": n, "total": total, "used": use,
+    earn = p_earn(p, pay, units, me["id"])
+    b = {"id": uid("b"), "memberId": me["id"], "productId": p["id"], "people": n, "units": units, "perUnit": int(p.get("perUnit") or 1), "total": total, "used": use,
          "pay": pay, "earned": earn, "status": "pending", "at": now_ms(), "depart": depart,
          "opts": [o["name"] for o in chosen], "pointOnly": bool(p.get("pointOnly"))}
     b["seatsTaken"] = False
@@ -576,6 +582,10 @@ def a_product_save(me, d, ctx):
     if v["cat"] not in names: v["cat"] = cats[0] if cats else (names[0] if names else "")
     if v["cat"] not in cats: cats = [v["cat"]] + cats
     v["cats"] = cats
+    try:
+        v["perUnit"] = max(1, min(20, to_int(d.get("perUnit") or 1)))
+    except Err:
+        v["perUnit"] = 1
     for k in ("nights", "days", "price", "seats"):
         try:
             v[k] = max(0, to_int(d.get(k) or 0))

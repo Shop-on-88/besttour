@@ -773,7 +773,7 @@ function card(p){
    '<div class="art">'+img(p)+(seat?'<div class="tag">'+seat+'</div>':'')+'</div>'+
    '<div class="body"><span class="code">'+dur(p)+' · '+esc(ctags(p))+'</span>'+
    '<h3>'+esc(p.name)+'</h3>'+rvMini(p)+'<p class="cdesc">'+esc(p.desc)+'</p>'+
-   '<div class="foot">'+(has?'<span class="price num">'+won(p.price)+'<small>원 / 1인</small></span>'+(earn>0?'<span class="earn">+'+won(earn)+'P 적립</span>':'')+'':'<span class="price tbd">가격 준비중</span><span class="earn">상담 문의</span>')+'</div></div></button>';
+   '<div class="foot">'+(has?'<span class="price num">'+won(p.price)+'<small>원 / '+PL(p)+'</small></span>'+(earn>0?'<span class="earn">+'+won(earn)+'P 적립</span>':'')+'':'<span class="price tbd">가격 준비중</span><span class="earn">상담 문의</span>')+'</div></div></button>';
 }
 
 
@@ -853,7 +853,7 @@ function home(){
     '<div class="grid g4 pl">'+hot.map(card).join("")+'</div></section>':'')+'</div>'+
    (shw("featured")&&f?'<section class="feat"><div class="wrap"><div class="sh light"><div><span class="eyebrow">RECOMMEND · 추천 여행지</span><h2>'+esc(ht("featuredTitle","추천 여행"))+'</h2></div></div>'+
      '<button class="bigcard" data-act="book" data-id="'+f.id+'"><div class="bg">'+img(f)+'</div><div class="over"><span class="n">추천</span><h3>'+esc(f.name)+'</h3><p>'+esc(f.desc)+'</p>'+
-     '<div class="brow">'+(f.price>0?'<b class="num">'+won(f.price)+'<i>원 / 1인</i></b>'+(pEarn(f,f.price,1)>0?'<span class="ern">+'+won(pEarn(f,f.price,1))+'P 적립</span>':'')+'':'<b>가격 준비중</b><span class="ern">상담 문의</span>')+'</div></div></button></div></section>':'')+
+     '<div class="brow">'+(f.price>0?'<b class="num">'+won(f.price)+'<i>원 / '+PL(f)+'</i></b>'+(pEarn(f,f.price,1)>0?'<span class="ern">+'+won(pEarn(f,f.price,1))+'P 적립</span>':'')+'':'<b>가격 준비중</b><span class="ern">상담 문의</span>')+'</div></div></button></div></section>':'')+
    '<div class="wrap">'+
    (shw("hotels")?'<section class="blk" id="hotels"><div class="sh"><div><span class="eyebrow">WORLDWIDE 5★ HOTELS</span><h2>'+esc(ht("hotelsTitle","전 세계 5성급 호텔"))+'</h2><p>'+esc(ht("hotelsSub",""))+'</p></div></div>'+
     '<div class="grid g4">'+hotelList().map(function(h){return '<button class="hotelc" data-act="'+(h.country&&countryOf(h.country)?'country':'exfab')+'" data-c="'+esc(h.country||"")+'"><div class="art">'+(h.img?'<img src="'+esc(h.img)+'" alt="" loading="lazy">':'<div class="noph"><b>'+esc(h.area||h.title)+'</b><i>호텔 사진 준비중</i></div>')+(h.star?'<span class="star">'+esc(h.star)+'</span>':'')+'</div><div class="body"><h3>'+esc(h.title)+'</h3><div class="foot"><span class="price">'+esc(h.price||"")+'</span><span class="earn">'+esc(h.more||(h.country?"여행정보 보기":"상담 문의"))+'</span></div></div></button>'}).join("")+'</div>'+
@@ -1091,7 +1091,7 @@ function myWithdraws(m){
 function admBookings(){
   var bk=S.bookings.slice().sort(function(a,b){return b.at-a.at});
   return '<div class="panel"><h3>예약 '+bk.length+'건</h3><p class="note" style="margin:-6px 0 12px">회원이 신청하면 "확정 대기"로 들어옵니다. 결제·일정 확인 후 "확정"을 누르면 그때 적립 포인트가 지급됩니다. 사용한 포인트는 신청 때 빠지고, 취소하면 돌려줍니다.</p><div class="scroll"><table><thead><tr><th>예약일</th><th>회원</th><th>상품</th><th class="r">총액</th><th class="r">사용 P</th><th class="r">결제 금액</th><th class="r">적립 P (확정 시)</th><th>상태</th><th></th></tr></thead><tbody>'+
-   (bk.length?bk.map(function(b){var p=product(b.productId),x=member(b.memberId);return '<tr><td class="num">'+fmtD(b.at)+'</td><td>'+esc(x?x.name:"탈퇴 회원")+'</td><td>'+esc(p?p.name:"삭제된 상품")+' · '+b.people+'명'+(b.depart?'<div class="note">출발 '+fmtD(b.depart)+'</div>':'')+((b.opts||[]).length?'<div class="note" style="color:var(--blue)">옵션: '+esc(b.opts.join(", "))+'</div>':'')+(b.pointOnly?'<div class="note">포인트 전용</div>':'')+'</td><td class="r num"><b>'+won(b.total)+(b.pointOnly?'P':'원')+'</b><div class="note">'+won(Math.round(b.total/Math.max(1,b.people)))+' × '+b.people+'명</div></td><td class="r num">'+(b.used?'− '+won(b.used)+'P':'0')+'</td><td class="r num"><b style="color:var(--blue)">'+(b.pointOnly?'-':won(b.pay)+'원')+'</b></td><td class="r num">'+won(b.earned)+'</td><td>'+bkPill(b)+'</td><td class="r"><div class="acts" style="flex-wrap:nowrap;justify-content:flex-end">'+(b.status==="pending"&&x?'<button class="btn sm pri" data-act="bk-ok" data-id="'+b.id+'">확정</button>':'')+(b.status!=="cancelled"&&x?'<button class="btn sm" data-act="open" data-m="booking-cancel" data-id="'+b.id+'">취소 처리</button>':'')+'</div></td></tr>'}).join("")
+   (bk.length?bk.map(function(b){var p=product(b.productId),x=member(b.memberId);return '<tr><td class="num">'+fmtD(b.at)+'</td><td>'+esc(x?x.name:"탈퇴 회원")+'</td><td>'+esc(p?p.name:"삭제된 상품")+' · '+b.people+'명'+(b.depart?'<div class="note">출발 '+fmtD(b.depart)+'</div>':'')+((b.opts||[]).length?'<div class="note" style="color:var(--blue)">옵션: '+esc(b.opts.join(", "))+'</div>':'')+(b.pointOnly?'<div class="note">포인트 전용</div>':'')+'</td><td class="r num"><b>'+won(b.total)+(b.pointOnly?'P':'원')+'</b><div class="note">'+(b.perUnit>1?won(Math.round(b.total/Math.max(1,b.units||1)))+' × '+(b.units||1)+'개 ('+b.people+'명)':won(Math.round(b.total/Math.max(1,b.people)))+' × '+b.people+'명')+'</div></td><td class="r num">'+(b.used?'− '+won(b.used)+'P':'0')+'</td><td class="r num"><b style="color:var(--blue)">'+(b.pointOnly?'-':won(b.pay)+'원')+'</b></td><td class="r num">'+won(b.earned)+'</td><td>'+bkPill(b)+'</td><td class="r"><div class="acts" style="flex-wrap:nowrap;justify-content:flex-end">'+(b.status==="pending"&&x?'<button class="btn sm pri" data-act="bk-ok" data-id="'+b.id+'">확정</button>':'')+(b.status!=="cancelled"&&x?'<button class="btn sm" data-act="open" data-m="booking-cancel" data-id="'+b.id+'">취소 처리</button>':'')+'</div></td></tr>'}).join("")
      :'<tr><td colspan="9" class="empty">예약이 없습니다.</td></tr>')+'</tbody></table></div></div>';
 }
 function admAudit(){
@@ -1136,21 +1136,21 @@ function openModal(kind,id){
      '<span class="code" style="display:block;margin:14px 0 4px">'+dur(q)+' · '+esc(ctags(q))+'</span><h2 style="margin:0 0 6px">'+esc(q.name)+'</h2>'+(L.length?rvStat(L):'')+
      (q.desc?'<p class="pddesc">'+esc(q.desc)+'</p>':'')+
      ((q.options||[]).length?'<div class="pdopt"><b>추가 옵션</b>'+(q.options||[]).map(function(o){return '<div><span>'+esc(o.name)+'</span><em>+'+won(o.price)+(q.pointOnly?'P':'원')+'</em></div>'}).join("")+'</div>':'')+
-     '<div class="pdbuy"><div><span class="note">1인</span><b class="num">'+(has?won(q.price)+(q.pointOnly?'P':'원'):'가격 문의')+'</b>'+(earn>0?'<span class="earn">+'+won(earn)+'P 적립</span>':'')+'</div>'+
+     '<div class="pdbuy"><div><span class="note">'+PL(q)+'</span><b class="num">'+(has?won(q.price)+(q.pointOnly?'P':'원'):'가격 문의')+'</b>'+(earn>0?'<span class="earn">+'+won(earn)+'P 적립</span>':'')+'</div>'+
      '<div class="pdbtns"><button class="btn share" data-act="share" data-id="'+q.id+'" aria-label="이 상품 공유하기"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M18 16a3 3 0 0 0-2.4 1.2l-6.7-3.4a3 3 0 0 0 0-1.6l6.7-3.4A3 3 0 1 0 15 7l-6.7 3.4a3 3 0 1 0 0 3.2L15 17a3 3 0 1 0 3-1z"/></svg>공유하기</button>'+(off?'<button class="btn" disabled>마감</button>':has?'<button class="btn pri" data-act="book" data-id="'+q.id+'">예약하기</button>':'<button class="btn pri" data-act="pd-ask" data-id="'+q.id+'">상담 문의</button>')+'</div></div>'+
      prodReviews(q),"wide");
   }
   if(kind==="booking"){
     var p=product(id),m=me(),bal=balance(m.id),nd=new Date();
     var y=nd.getFullYear(),mo=nd.getMonth();
-    var dsel=U.bkDate?'<b>'+new Date(U.bkDate).toLocaleDateString("ko-KR",{month:"long",day:"numeric",weekday:"short"})+'</b> · 1인 '+won(unit(p))+'원':'<b>날짜를 선택하세요</b> · 1인 '+won(unit(p))+'원';
+    var dsel=U.bkDate?'<b>'+new Date(U.bkDate).toLocaleDateString("ko-KR",{month:"long",day:"numeric",weekday:"short"})+'</b> · '+PL(p)+' '+won(unit(p))+'원':'<b>날짜를 선택하세요</b> · '+PL(p)+' '+won(unit(p))+'원';
     return modal('<h2>날짜 선택</h2><p class="sub">'+esc(p.name)+'</p>'+
       '<div class="cal">'+calMonth(p,y,mo)+calMonth(p,mo===11?y+1:y,(mo+1)%12)+'</div>'+
       '<div class="dsel">'+dsel+'</div>'+
       '<form data-form="booking" data-id="'+p.id+'" class="fgrid">'+
       '<label class="field" for="bk-n"><span>인원</span><select class="inp" id="bk-n" name="people">'+[1,2,3,4,5,6].filter(function(n){return n<=p.seats}).map(function(n){return '<option value="'+n+'"'+(n===U.bkPeople?' selected':'')+'>성인 '+n+'명</option>'}).join("")+'</select></label>'+
       (p.pointOnly?'<div class="field"><span>보유 포인트</span><div class="inp num" style="display:flex;align-items:center">'+won(bal)+'P</div><input type="hidden" name="use" value="0"></div>':'<label class="field" for="bk-p"><span>포인트 사용 (보유 '+won(bal)+'P'+(PU()>1?' · '+won(PU())+'P 단위':'')+')</span><input class="inp num" id="bk-p" name="use" inputmode="numeric" value="'+(U.bkUse||0)+'"></label><label class="full autouse" for="bk-auto"><input type="checkbox" id="bk-auto" name="auto"'+(U.bkAuto===false?'':' checked')+'> <b>보유 포인트 자동 차감</b> <span class="note">쓸 수 있는 만큼 포인트가 자동으로 빠집니다. 직접 정하려면 체크를 끄세요.</span></label>')+
-      ((p.options||[]).length?'<div class="field full"><span>추가 옵션 (1인 기준)</span><div class="optlist">'+(p.options||[]).map(function(o,i){return '<label class="opt"><input type="checkbox" name="opt" value="'+i+'"> <b>'+esc(o.name)+'</b><em>+'+won(o.price)+(p.pointOnly?'P':'원')+'</em></label>'}).join("")+'</div></div>':'')+
+      ((p.options||[]).length?'<div class="field full"><span>추가 옵션 ('+(+p.perUnit>1?'1개 요금':'1인')+' 기준)</span><div class="optlist">'+(p.options||[]).map(function(o,i){return '<label class="opt"><input type="checkbox" name="opt" value="'+i+'"> <b>'+esc(o.name)+'</b><em>+'+won(o.price)+(p.pointOnly?'P':'원')+'</em></label>'}).join("")+'</div></div>':'')+
       '<div class="full">'+(p.pointOnly?'':'<button class="btn sm" type="button" data-act="use-max">쓸 수 있는 만큼 모두 사용</button>')+'<div class="sum" id="bk-sum"></div><p class="err" id="bk-err"></p>'+
       '<button class="btn pri block" type="submit">예약 신청</button><p class="note" style="margin:10px 0 0;text-align:center">'+(p.pointOnly?'신청하면 포인트가 바로 사용되고, 담당자 확인 후 확정됩니다. 취소하면 포인트가 돌아옵니다.':'신청 후 담당자가 확인 연락을 드립니다. 예약이 확정되면 적립 포인트가 들어갑니다.')+'</p></div></form>'),bookingSum();
   }
@@ -1180,7 +1180,7 @@ function openModal(kind,id){
      '<div class="field full"><span>상품 사진</span><div class="upl"><div class="thumb lg" id="pr-prev">'+img(q)+'</div><div><input type="hidden" name="img" value="'+esc(q.img||"")+'"><label class="btn sm">사진 고르기<input type="file" accept="image/*" data-up="pr" hidden></label> <button type="button" class="btn sm ghost" data-act="img-clear" data-t="pr">사진 빼기</button><p class="note" id="pr-upn" style="margin:6px 0 0"><b>권장 크기 1200 × 800px</b> (가로 3:2), JPG·PNG, 6MB 이하.<br>글자·로고가 없는 사진을 쓰세요. 큰 사진은 자동으로 줄여서 저장됩니다.</p></div></div></div>'+
      '<label class="field" for="pr-from"><span>출발 공항 코드 (선택)</span><input class="inp num" id="pr-from" name="from" maxlength="3" value="'+esc(q.from)+'"></label><label class="field" for="pr-to"><span>도착 공항 코드 (선택)</span><input class="inp num" id="pr-to" name="to" maxlength="3" value="'+esc(q.to)+'"></label>'+
      '<label class="field" for="pr-nights"><span>숙박 (박)</span><input class="inp num" id="pr-nights" name="nights" inputmode="numeric" value="'+q.nights+'"></label><label class="field" for="pr-days"><span>일정 (일)</span><input class="inp num" id="pr-days" name="days" inputmode="numeric" value="'+q.days+'"></label>'+
-     '<label class="field" for="pr-price"><span>1인 가격 (원, 비우면 가격 준비중)</span><input class="inp num" id="pr-price" name="price" inputmode="numeric" value="'+(q.price>0?q.price:"")+'"></label><label class="field" for="pr-seats"><span>잔여석</span><input class="inp num" id="pr-seats" name="seats" inputmode="numeric" value="'+q.seats+'"></label>'+
+     '<label class="field" for="pr-price"><span>1인 가격 (원, 비우면 가격 준비중)</span><input class="inp num" id="pr-price" name="price" inputmode="numeric" value="'+(q.price>0?q.price:"")+'"></label><label class="field" for="pr-unit"><span>이 가격 1개로 이용할 수 있는 인원</span><select class="inp" id="pr-unit" name="perUnit">'+[1,2,3,4,5,6,8,10].map(function(k){return '<option value="'+k+'"'+((+q.perUnit||1)===k?' selected':'')+'>'+(k===1?'1명 (인원수만큼 금액 곱하기)':'1~'+k+'명 같은 금액 ('+(k+1)+'명부터 2배)')+'</option>'}).join("")+'</select></label><label class="field" for="pr-seats"><span>잔여석</span><input class="inp num" id="pr-seats" name="seats" inputmode="numeric" value="'+q.seats+'"></label>'+
      '<label class="ck full"><input type="checkbox" name="pointOnly"'+(q.pointOnly?' checked':'')+'> <b>포인트 전용 상품</b> (가격을 포인트(P)로 받고, 포인트로만 구매 가능)</label>'+
      '<div class="field full"><span>추가 옵션 (업그레이드 등, 1인 기준 가격)</span><div id="optrows">'+((q.options&&q.options.length?q.options:[]).map(optRow).join(""))+'</div><button type="button" class="btn sm" data-act="opt-add">옵션 추가</button><p class="note" style="margin:6px 0 0">예: 오션뷰 객실 업그레이드 100,000 / 공항 픽업 50,000. 포인트 전용 상품이면 옵션 가격도 포인트입니다.</p></div>'+
      '<label class="field" for="pr-et"><span>예약 확정 시 적립 포인트</span><select class="inp" id="pr-et" name="earnType"><option value="default"'+((q.earnType||"default")==="default"?' selected':'')+'>기본 규칙 ('+Math.round(RULE.rate*100)+'%)</option><option value="rate"'+(q.earnType==="rate"?' selected':'')+'>결제 금액의 % 적립</option><option value="fixed"'+(q.earnType==="fixed"?' selected':'')+'>1인당 고정 포인트(P)</option><option value="none"'+(q.earnType==="none"?' selected':'')+'>적립 없음</option></select></label>'+
@@ -1234,21 +1234,23 @@ function calMonth(p,y,mo){
   }
   return h+'</div></div>';
 }
+function UN(p,n){var g=+p.perUnit||1;return g>1?Math.ceil(n/g):n}
+function PL(p){var g=+p.perUnit||1;return g>1?"1~"+g+"인":"1인"}
 function unit(p){return U.bkDate?dayPrice(p,U.bkDate):p.price}
 function pEarn(p,pay,people){if(p.pointOnly)return 0;var t=p.earnType||"default",v=+p.earnValue||0;if(t==="none")return 0;if(t==="fixed")return v*(people||1);if(t==="rate")return Math.floor(pay*v/100);var m=me(),tr=m&&m.role!=="admin"?tierOf(m.id).cur:null;return Math.floor(pay*(tr?tr.rate/100:RULE.rate))}
 function earnLabel(p){if(p.pointOnly)return "";var t=p.earnType||"default";if(t==="none")return "";if(t==="fixed")return "1인 "+won(+p.earnValue||0)+"P";if(t==="rate")return (+p.earnValue||0)+"%";return Math.round(RULE.rate*100)+"%"}
 function optSum(p,sel){var o=p.options||[];return (sel||[]).reduce(function(t,i){return t+((o[i]&&o[i].price)||0)},0)}
 function spentOf(id){return S.bookings.reduce(function(a,b){return b.memberId===id&&b.status==="confirmed"&&!b.pointOnly?a+b.pay:a},0)}
 function tierOf(id){var T=(S.tiers||[]).slice().sort(function(a,b){return a.min-b.min}),cur=null,nx=null,sp=spentOf(id);T.forEach(function(t){if(sp>=t.min)cur=t;else if(!nx)nx=t});return {cur:cur,next:nx,spent:sp}}
-function calcBooking(p,people,use,sel){var total=(unit(p)+optSum(p,sel))*people;if(p.pointOnly)use=total;var pay=total-use;return {total:total,pay:pay,use:use,earn:pEarn(p,pay,people)}}
+function calcBooking(p,people,use,sel){var u=UN(p,people),total=(unit(p)+optSum(p,sel))*u;if(p.pointOnly)use=total;var pay=total-use;return {total:total,pay:pay,use:use,earn:pEarn(p,pay,u)}}
 function selOpts(f){return [].slice.call(f.querySelectorAll('input[name="opt"]:checked')).map(function(x){return +x.value})}
 function bookingSum(){
   var f=layer.querySelector('[data-form="booking"]');if(!f)return;
   var p=product(f.dataset.id),n=+f.elements.people.value,sel=selOpts(f);
-  if(!p.pointOnly&&f.elements.auto){var au=f.elements.auto.checked;U.bkAuto=au;f.elements.use.readOnly=au;if(au)f.elements.use.value=maxUse((unit(p)+optSum(p,sel))*n,balance(me().id))}
+  if(!p.pointOnly&&f.elements.auto){var au=f.elements.auto.checked;U.bkAuto=au;f.elements.use.readOnly=au;if(au)f.elements.use.value=maxUse((unit(p)+optSum(p,sel))*UN(p,n),balance(me().id))}
   var use=Math.max(0,parseInt(f.elements.use.value.replace(/[^0-9]/g,""),10)||0),c=calcBooking(p,n,use,sel),os=optSum(p,sel);
-  if(p.pointOnly){var bal=balance(me().id);document.getElementById("bk-sum").innerHTML='<div>상품 '+won(p.price)+'P'+(os?' + 옵션 '+won(os)+'P':'')+' <b class="num">× '+n+'명</b></div><div>보유 포인트 <b class="num">'+won(bal)+'P</b></div><div class="tot">필요 포인트 <b class="num">'+won(c.total)+'P</b></div>'+(c.total>bal?'<p class="err" style="margin:6px 0 0">포인트가 '+won(c.total-bal)+'P 부족합니다.</p>':'');return}
-  document.getElementById("bk-sum").innerHTML='<div>상품 금액 <b class="num">'+won(p.price)+'원 × '+n+'명</b></div>'+(os?'<div>추가 옵션 <b class="num">'+won(os)+'원 × '+n+'명</b></div>':'')+'<div>포인트 사용 <b class="num">-'+won(use)+'P</b></div><div>예약 확정 시 적립 예정 <b class="num" style="color:var(--ok)">+'+won(Math.max(0,c.earn))+'P</b></div><div class="tot">결제 금액 <b class="num">'+won(Math.max(0,c.pay))+'원</b></div>';
+  if(p.pointOnly){var bal=balance(me().id);document.getElementById("bk-sum").innerHTML='<div>상품 '+won(p.price)+'P'+(os?' + 옵션 '+won(os)+'P':'')+' <b class="num">× '+(+p.perUnit>1?UN(p,n)+'개 ('+n+'명)':n+'명')+'</b></div><div>보유 포인트 <b class="num">'+won(bal)+'P</b></div><div class="tot">필요 포인트 <b class="num">'+won(c.total)+'P</b></div>'+(c.total>bal?'<p class="err" style="margin:6px 0 0">포인트가 '+won(c.total-bal)+'P 부족합니다.</p>':'');return}
+  document.getElementById("bk-sum").innerHTML='<div>상품 금액 <b class="num">'+won(p.price)+'원 × '+(+p.perUnit>1?UN(p,n)+'개 ('+n+'명)':n+'명')+'</b></div>'+(+p.perUnit>1?'<div class="note" style="color:var(--blue)">'+p.perUnit+'명까지 1개 요금 · 인원 추가 요금 없음</div>':'')+(os?'<div>추가 옵션 <b class="num">'+won(os)+'원 × '+(+p.perUnit>1?UN(p,n)+'개':n+'명')+'</b></div>':'')+'<div>포인트 사용 <b class="num">-'+won(use)+'P</b></div><div>예약 확정 시 적립 예정 <b class="num" style="color:var(--ok)">+'+won(Math.max(0,c.earn))+'P</b></div><div class="tot">결제 금액 <b class="num">'+won(Math.max(0,c.pay))+'원</b></div>';
 }
 
 /* ---------- 동작 ---------- */
@@ -1281,8 +1283,8 @@ var forms={
     var p=product(f.dataset.id),n=+f.elements.people.value,use=int(f.elements.use.value||"0");
     if(!U.bkDate)return err("bk-err","출발 날짜를 먼저 선택해 주세요.");
     if(isNaN(use)||use<0)return err("bk-err","사용할 포인트를 숫자로 입력해 주세요.");
-    var sel=selOpts(f);if(p.pointOnly){var need=(p.price+optSum(p,sel))*n,bal=balance(me().id);if(need>bal)return err("bk-err","포인트가 "+won(need-bal)+"P 부족합니다.")}
-    api("booking",{productId:p.id,people:n,use:use,opts:sel,depart:U.bkDate,total:(unit(p)+optSum(p,sel))*n}).then(function(r){done(r,"bk-err",function(){U.bkDate=null;U.bkPeople=1;U.bkUse=0;closeModal();go("mypage")})});
+    var sel=selOpts(f);if(p.pointOnly){var need=(p.price+optSum(p,sel))*UN(p,n),bal=balance(me().id);if(need>bal)return err("bk-err","포인트가 "+won(need-bal)+"P 부족합니다.")}
+    api("booking",{productId:p.id,people:n,use:use,opts:sel,depart:U.bkDate,total:(unit(p)+optSum(p,sel))*UN(p,n)}).then(function(r){done(r,"bk-err",function(){U.bkDate=null;U.bkPeople=1;U.bkUse=0;closeModal();go("mypage")})});
   },
   adjust:function(f){
     api("adjust",{memberId:U.sel,mode:f.mode.value,amount:f.amount.value,reason:f.reason.value}).then(function(r){done(r,"adj-err",render)});
@@ -1293,7 +1295,7 @@ var forms={
   product:function(f){
     var cs=[].slice.call(f.querySelectorAll('input[name="cats"]:checked')).map(function(x){return x.value});
     if(!cs.length)return err("pr-err","카테고리를 하나 이상 골라 주세요.");
-    api("product-save",{id:f.dataset.id||"",name:f.name.value,cat:cs[0],cats:cs,pointOnly:f.pointOnly.checked,options:[].slice.call(f.querySelectorAll("[data-opt]")).map(function(r){return {name:r.querySelector('[name="on"]').value.trim(),price:r.querySelector('[name="op"]').value.replace(/[^0-9]/g,"")}}).filter(function(o){return o.name}),tags:[].slice.call(f.querySelectorAll('input[name="tags"]:checked')).map(function(x){return x.value}),img:f.img.value,earnType:f.earnType.value,earnValue:f.earnValue.value,scene:"beach",from:f.from.value,to:f.to.value,nights:f.nights.value,days:f.days.value,price:f.price.value,seats:f.seats.value,desc:f.desc.value}).then(function(r){done(r,"pr-err",function(){closeModal();render()})});
+    api("product-save",{id:f.dataset.id||"",name:f.name.value,cat:cs[0],cats:cs,pointOnly:f.pointOnly.checked,options:[].slice.call(f.querySelectorAll("[data-opt]")).map(function(r){return {name:r.querySelector('[name="on"]').value.trim(),price:r.querySelector('[name="op"]').value.replace(/[^0-9]/g,"")}}).filter(function(o){return o.name}),tags:[].slice.call(f.querySelectorAll('input[name="tags"]:checked')).map(function(x){return x.value}),img:f.img.value,earnType:f.earnType.value,perUnit:f.elements.perUnit?f.elements.perUnit.value:1,earnValue:f.earnValue.value,scene:"beach",from:f.from.value,to:f.to.value,nights:f.nights.value,days:f.days.value,price:f.price.value,seats:f.seats.value,desc:f.desc.value}).then(function(r){done(r,"pr-err",function(){closeModal();render()})});
   },
   review:function(f){
     var t=f.text.value.trim(),ml=(S.limits&&S.limits.minLen)||20;if(t.length<ml)return err("rv-err","후기는 "+ml+"자 이상 써 주세요. (지금 "+t.length+"자)");
@@ -1394,7 +1396,7 @@ var acts={
   "wd-done":function(d){api("withdraw-done",{id:d.id}).then(function(r){done(r,null,render)})},
   "wd-no":function(d){var why=window.prompt("반려 사유를 적어 주세요 (회원 포인트 내역에 보입니다)","계좌 정보 확인 필요");if(why===null)return;api("withdraw-reject",{id:d.id,reason:why}).then(function(r){done(r,null,render)})},
   "wdf":function(d){U.wdf=d.f;render()},
-  share:function(d){var q=product(d.id);if(!q)return;var url=location.origin+"/?p="+encodeURIComponent(q.id),title=q.name,text="[베스트여행사] "+q.name+(q.price>0?" · 1인 "+won(q.price)+(q.pointOnly?"P":"원"):"");
+  share:function(d){var q=product(d.id);if(!q)return;var url=location.origin+"/?p="+encodeURIComponent(q.id),title=q.name,text="[베스트여행사] "+q.name+(q.price>0?" · "+PL(q)+" "+won(q.price)+(q.pointOnly?"P":"원"):"");
     var copy=function(){var ok=function(){toast("상품 링크가 복사되었습니다. 카카오톡·문자에 붙여넣기 하세요.")};
       if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(text+"\n"+url).then(ok,fb);else fb();
       function fb(){var t=document.createElement("textarea");t.value=text+"\n"+url;t.style.position="fixed";t.style.opacity="0";document.body.appendChild(t);t.select();try{document.execCommand("copy");ok()}catch(e){window.prompt("아래 링크를 복사하세요",url)}t.remove()}};
