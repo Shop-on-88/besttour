@@ -53,6 +53,11 @@ def defaults(st):
     st.setdefault("rule", {})
     for k, v in RULE.items():
         st["rule"].setdefault(k, v)
+    if not st.get("perunit1"):
+        for p in st.get("products", []):
+            if p.get("id") in ("p1a1febec93aa76410", "p1a1fe970150dee8b6", "p1a208766ca265236c", "p1a20875bdf5edaee2", "p1a2087716c9d1a328"):
+                p["perUnit"] = 4
+        st["perunit1"] = True
     if not st.get("fullpay1"):
         st["rule"]["maxRatio"] = 1.0
         st["fullpay1"] = True
