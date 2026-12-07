@@ -181,6 +181,7 @@ td.r,th.r{text-align:right}
 .tile b{display:block;font-family:var(--f-mono);font-size:24px;font-weight:600;margin-top:4px}
 .split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
 .row-sel{background:var(--blue-soft)}
+.sgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.sbox{border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:4px}.sbox:first-child{border:2px solid var(--blue);background:var(--blue-soft)}.sbox span{font-size:14px;color:var(--mute,#667)}.sbox b{font-size:24px}.sbox em{font-style:normal;font-size:13px;color:var(--mute,#667)}@media(max-width:700px){.sgrid{grid-template-columns:1fr}}
 .big2{font-size:16px;min-height:50px;padding:0 20px}.tgbox{border:2px solid var(--blue)}
 .autouse{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:12px 14px;border-radius:12px;background:var(--blue-soft);cursor:pointer}.autouse input{width:20px;height:20px}.autouse b{font-size:15.5px}.autouse .note{flex-basis:100%;margin:0}
 .wdbtn{font-size:16px;min-height:48px}
@@ -1088,9 +1089,19 @@ function myWithdraws(m){
    '<p class="note" style="margin:6px 0 10px">'+(RULE.wdOn?won(RULE.wdMin||0)+'P 이상부터'+(PU()>1?' '+won(PU())+'P 단위로':'')+' 신청할 수 있습니다. 담당자 확인 후 적어주신 계좌로 입금됩니다.':'지금은 출금 신청을 받지 않습니다.')+'</p>'+
    (L.length?'<div class="scroll"><table><thead><tr><th>신청일</th><th class="r">포인트</th><th>계좌</th><th>상태</th><th></th></tr></thead><tbody>'+L.map(function(w){var st=WDST[w.status]||["-","mute"];return '<tr><td class="num">'+fmtD(w.at)+'</td><td class="r num">'+won(w.amount)+'P</td><td>'+esc(w.bank)+' '+esc(w.account)+'</td><td><span class="pill '+st[1]+'" style="position:static">'+st[0]+'</span>'+(w.reason?'<div class="note">'+esc(w.reason)+'</div>':'')+'</td><td>'+(w.status==="pending"?'<button class="btn sm" data-act="wd-cancel" data-id="'+w.id+'">신청 취소</button>':'')+'</td></tr>'}).join("")+'</tbody></table></div>':'')+'</div>';
 }
+function salesBox(){
+  var K=9*3600000,day=function(t){return Math.floor((t+K)/86400000)},now=Date.now(),td=day(now),mo=new Date(now+K).toISOString().slice(0,7),ym=function(t){return new Date(t+K).toISOString().slice(0,7)};
+  var all=S.bookings,cf=all.filter(function(b){return b.status==="confirmed"&&!b.pointOnly}),po=all.filter(function(b){return b.status==="confirmed"&&b.pointOnly});
+  var sum=function(L,k){return L.reduce(function(a,b){return a+(+b[k]||0)},0)},ct=function(b){return b.confirmedAt||b.at};
+  var M=cf.filter(function(b){return ym(ct(b))===mo}),T=cf.filter(function(b){return day(ct(b))===td});
+  var card=function(t,L){return '<div class="sbox"><span>'+t+'</span><b class="num">'+won(sum(L,"total"))+'원</b><em>현금 '+won(sum(L,"pay"))+'원 · 포인트 '+won(sum(L,"used"))+'P · '+L.length+'건</em></div>'};
+  var cnt=function(st){return all.filter(function(b){return b.status===st}).length};
+  return '<div class="panel"><h3>매출 현황</h3><p class="note" style="margin:-6px 0 12px">확정된 예약 기준입니다. 총액 = 고객이 낸 현금 + 포인트로 결제한 금액.</p><div class="sgrid">'+card("누적 총매출",cf)+card("이번 달 ("+mo.slice(5)+"월)",M)+card("오늘",T)+'</div>'+
+   '<p class="note" style="margin:12px 0 0">확정 '+cnt("confirmed")+'건 · 확정 대기 '+cnt("pending")+'건 · 취소 '+cnt("cancelled")+'건'+(po.length?' · 포인트 전용 상품 '+po.length+'건 ('+won(sum(po,"total"))+'P)':'')+'</p></div>';
+}
 function admBookings(){
   var bk=S.bookings.slice().sort(function(a,b){return b.at-a.at});
-  return '<div class="panel"><h3>예약 '+bk.length+'건</h3><p class="note" style="margin:-6px 0 12px">회원이 신청하면 "확정 대기"로 들어옵니다. 결제·일정 확인 후 "확정"을 누르면 그때 적립 포인트가 지급됩니다. 사용한 포인트는 신청 때 빠지고, 취소하면 돌려줍니다.</p><div class="scroll"><table><thead><tr><th>예약일</th><th>회원</th><th>상품</th><th class="r">총액</th><th class="r">사용 P</th><th class="r">결제 금액</th><th class="r">적립 P (확정 시)</th><th>상태</th><th></th></tr></thead><tbody>'+
+  return salesBox()+'<div class="panel"><h3>예약 '+bk.length+'건</h3><p class="note" style="margin:-6px 0 12px">회원이 신청하면 "확정 대기"로 들어옵니다. 결제·일정 확인 후 "확정"을 누르면 그때 적립 포인트가 지급됩니다. 사용한 포인트는 신청 때 빠지고, 취소하면 돌려줍니다.</p><div class="scroll"><table><thead><tr><th>예약일</th><th>회원</th><th>상품</th><th class="r">총액</th><th class="r">사용 P</th><th class="r">결제 금액</th><th class="r">적립 P (확정 시)</th><th>상태</th><th></th></tr></thead><tbody>'+
    (bk.length?bk.map(function(b){var p=product(b.productId),x=member(b.memberId);return '<tr><td class="num">'+fmtD(b.at)+'</td><td>'+esc(x?x.name:"탈퇴 회원")+'</td><td>'+esc(p?p.name:"삭제된 상품")+' · '+b.people+'명'+(b.depart?'<div class="note">출발 '+fmtD(b.depart)+'</div>':'')+((b.opts||[]).length?'<div class="note" style="color:var(--blue)">옵션: '+esc(b.opts.join(", "))+'</div>':'')+(b.pointOnly?'<div class="note">포인트 전용</div>':'')+'</td><td class="r num"><b>'+won(b.total)+(b.pointOnly?'P':'원')+'</b><div class="note">'+(b.perUnit>1?won(Math.round(b.total/Math.max(1,b.units||1)))+' × '+(b.units||1)+'개 ('+b.people+'명)':won(Math.round(b.total/Math.max(1,b.people)))+' × '+b.people+'명')+'</div></td><td class="r num">'+(b.used?'− '+won(b.used)+'P':'0')+'</td><td class="r num"><b style="color:var(--blue)">'+(b.pointOnly?'-':won(b.pay)+'원')+'</b></td><td class="r num">'+won(b.earned)+'</td><td>'+bkPill(b)+'</td><td class="r"><div class="acts" style="flex-wrap:nowrap;justify-content:flex-end">'+(b.status==="pending"&&x?'<button class="btn sm pri" data-act="bk-ok" data-id="'+b.id+'">확정</button>':'')+(b.status!=="cancelled"&&x?'<button class="btn sm" data-act="open" data-m="booking-cancel" data-id="'+b.id+'">취소 처리</button>':'')+'</div></td></tr>'}).join("")
      :'<tr><td colspan="9" class="empty">예약이 없습니다.</td></tr>')+'</tbody></table></div></div>';
 }

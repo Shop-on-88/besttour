@@ -1042,6 +1042,8 @@ def build_report(day_start_ms):
     L.append("📩 예약 신청 %d건 · 확정 %d건 · 취소 %d건" % (len(req), len(conf), len(canc)))
     for x in conf[:10]: L.append("  · 확정: %s / %s %d명 / 결제 %s원" % (_who(member(x["memberId"])), pname(x), x["people"], won(x.get("pay", 0))))
     L.append("💰 확정 예약 결제 금액 합계 %s원" % won(sales))
+    allc = [x for x in bk if x.get("status") == "confirmed" and not x.get("pointOnly")]
+    L.append("📈 누적 총매출 %s원 (현금 %s원 · 포인트 %sP · %d건)" % (won(sum(x.get("total", 0) for x in allc)), won(sum(x.get("pay", 0) for x in allc)), won(sum(x.get("used", 0) for x in allc)), len(allc)))
     L.append("")
     L.append("✍️ 새 후기 %d건" % len(rv_new))
     L.append("💸 출금 신청 %d건" % len(wd_new))
