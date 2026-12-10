@@ -10,7 +10,7 @@ PORT = int(os.environ.get("BEST_PORT", "8091"))
 os.makedirs(DATA, exist_ok=True)
 DB = os.path.join(DATA, "best.db")
 
-RULE = {"signup": 3000, "rate": 0.02, "minUse": 1000, "maxRatio": 1.0, "review": 1000, "wdOn": 1, "wdMin": 10000, "unit": 10000}
+RULE = {"signup": 3000, "rate": 0.02, "minUse": 1000, "maxRatio": 1.0, "review": 1000, "wdOn": 1, "wdMin": 10000, "unit": 10000, "fullOnly": 1}
 SESSION_DAYS = 30
 LOCK = threading.RLock()
 UPLOADS = os.path.join(DATA, "uploads")
@@ -348,14 +348,15 @@ def a_booking(me, d, ctx):
     units = units_of(p, n)
     total = (p["price"] + sum(o["price"] for o in chosen)) * units
     bal = balance(me["id"])
-    if p.get("pointOnly"): use = total
+    full = bool(p.get("pointOnly") or RULE.get("fullOnly"))
+    if full: use = total
     if not depart: raise Err("출발 날짜를 먼저 선택해 주세요.")
     if n < 1 or n > 20: raise Err("인원을 확인해 주세요.")
     if n > p["seats"]: raise Err("잔여석이 %d석뿐입니다. 인원을 줄여 주세요." % p["seats"])
     if use < 0: raise Err("사용할 포인트를 숫자로 입력해 주세요.")
-    if p.get("pointOnly") and use > bal: raise Err("포인트가 부족합니다. %sP가 필요하고 보유 포인트는 %sP입니다." % (won(total), won(bal)))
+    if full and use > bal: raise Err("포인트가 %sP 부족합니다. 이 예약에는 %sP가 필요하고 보유 포인트는 %sP입니다. 포인트를 충전한 뒤 예약해 주세요." % (won(total - bal), won(total), won(bal)))
     if use > bal: raise Err("보유 포인트(%sP)보다 많이 쓸 수 없습니다." % won(bal))
-    if not p.get("pointOnly"):
+    if not full:
         if 0 < use < RULE["minUse"]: raise Err("포인트는 %sP 이상부터 쓸 수 있습니다." % won(RULE["minUse"]))
         un = int(RULE.get("unit") or 1)
         if un > 1 and use % un: raise Err("포인트는 %sP 단위로 쓸 수 있습니다." % won(un))
@@ -816,6 +817,7 @@ def a_rules_save(me, d, ctx):
             raise Err("최소 출금 포인트를 숫자로 입력해 주세요.")
         if not 0 <= wdmin <= 100000000: raise Err("최소 출금 포인트를 확인해 주세요.")
         RULE.update({"wdMin": wdmin, "wdOn": 1 if d.get("wdOn") else 0})
+    if d.get("fullOnly") is not None: RULE["fullOnly"] = 1 if d.get("fullOnly") else 0
     if d.get("unit") is not None:
         try:
             un = to_int(d.get("unit"))
