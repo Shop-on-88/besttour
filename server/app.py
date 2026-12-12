@@ -273,6 +273,9 @@ def a_signup(me, d, ctx):
     pw, pw2 = d.get("pw") or "", d.get("pw2") or ""
     if len(name) < 2 or len(name) > 30: raise Err("이름을 2자 이상 입력해 주세요.")
     if not re.fullmatch(r"[0-9\-+ ]{9,20}", phone): raise Err("연락처를 숫자로 입력해 주세요. 예: 010-0000-0000")
+    dig = re.sub(r"\D", "", phone)
+    if any(x.get("status") != "active" and re.sub(r"\D", "", x.get("phone") or "") == dig for x in S["members"]):
+        raise Err("가입할 수 없는 연락처입니다. 고객센터로 문의해 주세요.")
     if not EMAIL_RE.match(email) or len(email) > 100: raise Err("이메일 형식이 올바르지 않습니다.")
     if any(m["email"].lower() == email.lower() for m in S["members"]): raise Err("이미 가입된 이메일입니다. 로그인해 주세요.")
     if len(pw) < 8: raise Err("비밀번호는 8자 이상이어야 합니다.")
@@ -544,8 +547,8 @@ def a_member_status(me, d, ctx):
     if x["status"] != "active":
         with db() as c:
             c.execute("DELETE FROM sessions WHERE member=?", (x["id"],))
-    audit("%s 회원 %s" % (x["name"], "정지 해제" if x["status"] == "active" else "이용 정지"))
-    return None, "변경했습니다"
+    audit("%s 회원 %s" % (x["name"], "차단 해제" if x["status"] == "active" else "차단"))
+    return None, ("%s 회원 차단을 풀었습니다" if x["status"] == "active" else "%s 회원을 차단했습니다. 바로 로그아웃되고 다시 로그인·같은 번호로 재가입할 수 없습니다") % x["name"]
 
 
 def a_member_delete(me, d, ctx):
