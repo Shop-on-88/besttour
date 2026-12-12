@@ -63,6 +63,7 @@ def defaults(st):
         st["fullpay1"] = True
     RULE.update(st["rule"])
     st.setdefault("withdrawals", [])
+    st.setdefault("ipblocks", {})
     st.setdefault("tg", {"token": "", "chat": "", "on": 0})
     # 카테고리 이름 통일: 배너가 없어진 카테고리를 가리키면 지금 카테고리로 바꿈
     if not st.get("catfix1") and st.get("categories"):
@@ -232,6 +233,7 @@ def view(me):
         out["audit"] = S["audit"][:500]
         out["reviews"] = S["reviews"]
         out["withdrawals"] = S.get("withdrawals", [])
+        out["ipblocks"] = S.get("ipblocks", {})
         T = S.get("tg") or {}
         out["tg"] = {"on": T.get("on", 0), "chat": T.get("chat", ""), "chatName": T.get("chatName", ""),
                      "hasToken": bool(T.get("token")), "daily": T.get("daily", 1), "extra": T.get("extra", []), "bot": T.get("bot", ""), "tokenTail": (T.get("token") or "")[-6:]}
@@ -539,16 +541,55 @@ def a_ledger_delete(me, d, ctx):
     return None, "내역을 삭제했습니다"
 
 
+def note_ip(m, ip):
+    """회원이 접속한 IP를 최근 5개까지 기록. 바뀌면 True."""
+    if not m or not ip: return False
+    ips = m.setdefault("ips", [])
+    if ips and ips[-1] == ip: return False
+    if ip in ips: ips.remove(ip)
+    ips.append(ip)
+    del ips[:-5]
+    return True
+
+
+def ip_blocked(ip):
+    return bool(ip) and ip in (S.get("ipblocks") or {})
+
+
+def admin_ips():
+    return {i for x in S["members"] if x.get("role") == "admin" for i in x.get("ips", [])}
+
+
 def a_member_status(me, d, ctx):
     need_admin(me)
     x = member(d.get("id"))
     if not x or x["role"] == "admin": raise Err("회원을 찾을 수 없습니다.")
     x["status"] = "suspended" if x["status"] == "active" else "active"
+    B = S.setdefault("ipblocks", {})
+    nblk = 0
     if x["status"] != "active":
         with db() as c:
             c.execute("DELETE FROM sessions WHERE member=?", (x["id"],))
+        safe = admin_ips() | {ctx.get("ip")}
+        for i in x.get("ips", []):
+            if i and i not in safe and i not in B:
+                B[i] = {"memberId": x["id"], "at": now_ms()}
+                nblk += 1
+    else:
+        for i in [k for k, v in B.items() if v.get("memberId") == x["id"]]:
+            del B[i]
     audit("%s 회원 %s" % (x["name"], "차단 해제" if x["status"] == "active" else "차단"))
-    return None, ("%s 회원 차단을 풀었습니다" if x["status"] == "active" else "%s 회원을 차단했습니다. 바로 로그아웃되고 다시 로그인·같은 번호로 재가입할 수 없습니다") % x["name"]
+    if x["status"] == "active": return None, "%s 회원 차단을 풀었습니다 (IP 차단도 해제)" % x["name"]
+    return None, "%s 회원을 차단했습니다. 계정·연락처%s 차단" % (x["name"], " · 접속 IP %d개" % nblk if nblk else "")
+
+
+def a_ip_unblock(me, d, ctx):
+    need_admin(me)
+    B = S.setdefault("ipblocks", {})
+    if d.get("ip") not in B: raise Err("차단 목록에 없는 IP입니다.")
+    del B[d["ip"]]
+    audit("IP 차단 해제: %s" % d["ip"])
+    return None, "IP 차단을 풀었습니다"
 
 
 def a_member_delete(me, d, ctx):
@@ -1223,7 +1264,7 @@ def a_withdraw_reject(me, d, ctx):
 
 
 ACTIONS = {
-    "tg-report": a_tg_report, "tg-extra-add": a_tg_extra_add, "tg-extra-del": a_tg_extra_del, "tg-save": a_tg_save, "tg-find": a_tg_find, "tg-test": a_tg_test,
+    "ip-unblock": a_ip_unblock, "tg-report": a_tg_report, "tg-extra-add": a_tg_extra_add, "tg-extra-del": a_tg_extra_del, "tg-save": a_tg_save, "tg-find": a_tg_find, "tg-test": a_tg_test,
     "withdraw": a_withdraw, "withdraw-cancel": a_withdraw_cancel, "withdraw-done": a_withdraw_done, "withdraw-reject": a_withdraw_reject,
     "content-save": a_content_save, "tiers-save": a_tiers_save,
     "home-save": a_home_save, "rules-save": a_rules_save, "member-edit": a_member_edit, "member-pw": a_member_pw,
@@ -1286,6 +1327,10 @@ class H(BaseHTTPRequestHandler):
         with LOCK:
             me, _ = self.session_member()
             if self.path.startswith("/api/state"):
+                ip = self.ip()
+                if ip_blocked(ip) and not (me and me["role"] == "admin"):
+                    return self.send(200, {"ok": False, "blocked": True, "err": "접속이 차단되었습니다."})
+                if me and note_ip(me, ip): save(S)
                 return self.send(200, {"ok": True, "state": view(me)})
             if self.path.startswith("/api/poll"):
                 if not me or me["role"] != "admin":
@@ -1343,7 +1388,9 @@ class H(BaseHTTPRequestHandler):
             return self.send(429, {"ok": False, "err": "시도가 너무 많습니다. 10분 뒤 다시 해 주세요."})
         with LOCK:
             me, tok = self.session_member()
-            ctx = {}
+            if ip_blocked(ip) and name != "login" and not (me and me["role"] == "admin"):
+                return self.send(200, {"ok": False, "blocked": True, "err": "접속이 차단되었습니다."})
+            ctx = {"ip": ip}
             backup = json.dumps(S)
             try:
                 _, msg = fn(me, d, ctx)
@@ -1367,6 +1414,11 @@ class H(BaseHTTPRequestHandler):
                     c.execute("INSERT INTO sessions VALUES (?,?,?)", (new, ctx["login"], time.time() + SESSION_DAYS * 86400))
                 cookie = "bt_s=%s; Path=/; Max-Age=%d; HttpOnly; Secure; SameSite=Lax" % (new, SESSION_DAYS * 86400)
                 me = member(ctx["login"])
+                if ip_blocked(ip) and me and me["role"] != "admin":
+                    with db() as c:
+                        c.execute("DELETE FROM sessions WHERE token=?", (new,))
+                    return self.send(200, {"ok": False, "blocked": True, "err": "접속이 차단되었습니다."}, "bt_s=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax")
+                if note_ip(me, ip): save(S)
             if ctx.get("logout"):
                 if tok:
                     with db() as c:
